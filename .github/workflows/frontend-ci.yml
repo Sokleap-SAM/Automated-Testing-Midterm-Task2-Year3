@@ -1,0 +1,92 @@
+name: Frontend CI - Playwright UI Tests
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    name: Run Playwright UI tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build-only
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright tests
+        run: npx playwright test --project=chromium
+        env:
+          CI: true
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+      # ── Notify on success ───────────────────────────────────────────────────
+      - name: Send success email
+        if: success()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.MAIL_SERVER }}
+          server_port: ${{ secrets.MAIL_PORT }}
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "✅ [PASS] Frontend UI tests passed — ${{ github.repository }} (${{ github.ref_name }})"
+          to: ${{ github.event.head_commit.author.email }}, srengty@gmail.com
+          from: "CI Bot <${{ secrets.MAIL_USERNAME }}>"
+          body: |
+            All Playwright UI tests passed for the following commit:
+
+            Repository : ${{ github.repository }}
+            Branch     : ${{ github.ref_name }}
+            Commit SHA : ${{ github.sha }}
+            Author     : ${{ github.event.head_commit.author.name }} <${{ github.event.head_commit.author.email }}>
+            Message    : ${{ github.event.head_commit.message }}
+
+            View run   : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      # ── Notify on failure ───────────────────────────────────────────────────
+      - name: Send failure email
+        if: failure()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.MAIL_SERVER }}
+          server_port: ${{ secrets.MAIL_PORT }}
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "❌ [FAIL] Frontend UI tests failed — ${{ github.repository }} (${{ github.ref_name }})"
+          to: ${{ github.event.head_commit.author.email }}, srengty@gmail.com
+          from: "CI Bot <${{ secrets.MAIL_USERNAME }}>"
+          body: |
+            Frontend Playwright tests FAILED for the following commit. Please review and fix.
+
+            Repository : ${{ github.repository }}
+            Branch     : ${{ github.ref_name }}
+            Commit SHA : ${{ github.sha }}
+            Author     : ${{ github.event.head_commit.author.name }} <${{ github.event.head_commit.author.email }}>
+            Message    : ${{ github.event.head_commit.message }}
+
+            View run   : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            Report     : Download the "playwright-report" artifact from the run above for full details.
